@@ -169,15 +169,25 @@ done
 
 Now let's add a frontend to this Database.
 
-**TODO**: I AM HERE
-
-Then let's start a Node.js container that uses our folder, for now:
+As we saw before, we will start a new container:
 
 ```
 docker run --detach \
-  --net mynet01 \
-  --mount type=bind,source="$PWD/website",destination=/usr/src/app \
-  --work /usr/src/app \
-  --name website \
-  npm start
+--net mynet01 \
+--publish 3000:3000 --env DB_HOST=db \
+--name website \
+gildas/mongo-northwind
+```
+
+Once the container is started, you can browse to http://localhost:3000/  
+You can also query the website's REST API:
+
+```
+curl -sSL http://localhost:3000/api/v1/products
+```
+
+Don't forget to check the logs of the webserver!
+
+```
+docker logs --follow website | pino-pretty
 ```
