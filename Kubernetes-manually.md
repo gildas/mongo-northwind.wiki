@@ -124,7 +124,7 @@ metadata:
   name: mongodb
   labels:
     app: northwind
-    role: backend
+    tier: backend
 spec:
   selector:
     matchLabels:
@@ -150,3 +150,96 @@ spec:
           persistentVolumeClaim:
             claimName: mongodb
 ```
+
+Now, let's create the website deployment:
+
+```yaml
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: website
+  labels:
+    app: northwind
+    tier: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: northwind
+  template:
+    metadata:
+      labels:
+        app: northwind
+    spec:
+      containers:
+        - name: website
+          image: gildas/mongo-northwind:0.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DB_HOST
+              value: mongodb
+          ports:
+            - containerPort: 3000
+              protocol: TCP
+```
+
+Here, the main difference resides in `replicas: 2`: we want to run 2 pods upon the creation of the deployment.
+
+There is also a section, `env`, to give environment variables to the containers.
+
+Now, if you try to query the website, say its API, it will not work:
+
+```
+curl -sSL http://localhost:3000/api/v1/products
+```
+```
+curl: (7) Failed to connect to localhost port 3000: Connection refused
+```
+
+Unlike running containers with Docker, there is no special routing done for you by Kubernetes.
+
+We can use a quick proxy from Kubernetes for testing purposes:
+
+```
+kubectl get pods 
+kubectl port-forward xxx 3000:3000
+```
+
+Don't forget to do a `kubectl logs --follow xxx` to see its internal logs, so you can see your requests in action.
+
+If you try, you will see that it still does not work...
+
+This is because to communicate with the outside world, pods use `Service` objects.
+
+You need a `Service` to talk to the frontend, but the frontend also needs one to talk to the backend. The former service will be used only inside the application and the latter will act like a reverse proxy.
+
+So, let's connect the frontend to the backend first:
+
+```
+kind: Service
+apiVersion: v1
+metadata:
+  name: mongodb
+spec:
+  selector:
+    app:  northwind
+    tier: backend
+  ports:
+    - port: 27017
+      protocol: TCP
+```
+
+When you query the services, you will get something like this:
+
+```
+kubectl get services
+```
+```
+AME         TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)     AGE
+kubernetes   ClusterIP   10.96.0.1        <none>        443/TCP     118d
+mongodb      ClusterIP   10.100.205.183   <none>        27017/TCP   117s
+```
+
+Our service was created with an IP address inside the cluster only (`ClusterIP`), so other pods can talk to it. This is the default type of service (which is why we didn't need to mention it in the YAML)
+
+Now, let's test again the REST API of our app.
