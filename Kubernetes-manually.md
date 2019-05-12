@@ -112,7 +112,29 @@ kubectl get events
 Note: On Unix, you can open a shell and query for the events regularly, like a dashboard:
 
 ```console
-watch -n 1 lubectl get events
+watch -n 1 kubectl get events
+```
+
+Then, we need to write the script that will initialize the Database with some data (the [Mongo Docker Hub](https://hub.docker.com/_/mongo) explains how to do that):
+
+we first create the init script:
+
+```sh
+cat > 01-init-northwind.sh <<EOM
+#!/usr/bin/env bash
+for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
+  echo "Importing Collection $collection"
+  curl -sSL https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv | \
+  mongoimport -d Northwind -c ${collection} --type csv --headerline
+done
+EOM
+```
+
+Then, we load it in a `ConfigMap` (this object is used to store scripts, credentials, etc):
+
+```yaml
+kubectl create configmap mongodb-initdb \
+        --from-file=01-init-northwind.sh 
 ```
 
 Finally, let's deploy the Database:
@@ -145,7 +167,12 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data/db
+            - name: mongodb-initdb
+              mountPath: /docker-entrypoint-initdb.d
       volumes:
+        - name: mongodb-initdb
+          configMap:
+            name: mongodb-initdb
         - name: data
           persistentVolumeClaim:
             claimName: mongodb
