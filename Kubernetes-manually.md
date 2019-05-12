@@ -117,22 +117,35 @@ watch -n 1 kubectl get events
 
 Then, we need to write the script that will initialize the Database with some data (the [Mongo Docker Hub](https://hub.docker.com/_/mongo) explains how to do that):
 
-we first create the init script:
+we first create the init scripts:
+
+```sh
+cat > 00-download-northwind.sh <<EOM
+#!/usr/bin/env bash
+mkdir -p /mnt/init
+for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
+  echo "Downloading Collection $collection"
+  curl -sSL -o /mnt/init/%{collection}.csv \
+    https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv
+done
+EOM
+```
 
 ```sh
 cat > 01-init-northwind.sh <<EOM
 #!/usr/bin/env bash
 for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
   echo "Importing Collection $collection"
-  curl -sSL https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv | \
-  mongoimport -d Northwind -c ${collection} --type csv --headerline
+  mongoimport -d Northwind -c ${collection} --type csv --headerline --file /data/db/init/${collection}.csv
 done
 EOM
 ```
 
-Then, we load it in a `ConfigMap` (this object is used to store scripts, credentials, etc):
+Then, we load them in `ConfigMap` (this object is used to store scripts, credentials, etc):
 
 ```yaml
+kubectl create configmap mongodb-download \
+        --from-file=00-download-northwind.sh 
 kubectl create configmap mongodb-initdb \
         --from-file=01-init-northwind.sh 
 ```
@@ -156,6 +169,16 @@ spec:
       labels:
         app: northwind
     spec:
+      initContainers:
+        - name: downloaddb
+          image: busybox
+          command: [ 'sh', '-c', 'chmod +x /usr/local/bin/00-download-northwind.sh; /usr/local/bin/00-download-northwind.sh'] 
+          volumeMounts:
+            - name: data
+              mountPath: /mnt
+            - name: mongodb-download
+              mountPath: /usr/local/bin
+
       containers:
         - name: mongodb
           image: mongo
@@ -170,6 +193,9 @@ spec:
             - name: mongodb-initdb
               mountPath: /docker-entrypoint-initdb.d
       volumes:
+        - name: mongodb-download
+          configMap:
+            name: mongodb-download
         - name: mongodb-initdb
           configMap:
             name: mongodb-initdb
