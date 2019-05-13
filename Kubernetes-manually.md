@@ -115,42 +115,7 @@ Note: On Unix, you can open a shell and query for the events regularly, like a d
 watch -n 1 kubectl get events
 ```
 
-Then, we need to write the script that will initialize the Database with some data (the [Mongo Docker Hub](https://hub.docker.com/_/mongo) explains how to do that):
-
-we first create the init scripts:
-
-```sh
-cat > 00-download-northwind.sh <<EOM
-#!/usr/bin/env bash
-mkdir -p /mnt/init
-for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
-  echo "Downloading Collection $collection"
-  curl -sSL -o /mnt/init/%{collection}.csv \
-    https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv
-done
-EOM
-```
-
-```sh
-cat > 01-init-northwind.sh <<EOM
-#!/usr/bin/env bash
-for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
-  echo "Importing Collection $collection"
-  mongoimport -d Northwind -c ${collection} --type csv --headerline --file /data/db/init/${collection}.csv
-done
-EOM
-```
-
-Then, we load them in `ConfigMap` (this object is used to store scripts, credentials, etc):
-
-```yaml
-kubectl create configmap mongodb-download \
-        --from-file=00-download-northwind.sh 
-kubectl create configmap mongodb-initdb \
-        --from-file=01-init-northwind.sh 
-```
-
-Finally, let's deploy the Database:
+First, let's deploy the Database:
 
 ```yaml
 kind: Deployment
@@ -164,21 +129,13 @@ spec:
   selector:
     matchLabels:
       app: northwind
+      tier: backend
   template:
     metadata:
       labels:
         app: northwind
+        tier: backend
     spec:
-      initContainers:
-        - name: downloaddb
-          image: busybox
-          command: [ 'sh', '-c', 'chmod +x /usr/local/bin/00-download-northwind.sh; /usr/local/bin/00-download-northwind.sh'] 
-          volumeMounts:
-            - name: data
-              mountPath: /mnt
-            - name: mongodb-download
-              mountPath: /usr/local/bin
-
       containers:
         - name: mongodb
           image: mongo
@@ -190,19 +147,37 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data/db
-            - name: mongodb-initdb
-              mountPath: /docker-entrypoint-initdb.d
       volumes:
-        - name: mongodb-download
-          configMap:
-            name: mongodb-download
-        - name: mongodb-initdb
-          configMap:
-            name: mongodb-initdb
         - name: data
           persistentVolumeClaim:
             claimName: mongodb
 ```
+
+To initialize the database, we will use the same technique we used when working with docker natively.  
+
+In a shell, we need to give an access to the database from the local machine:
+
+```sh
+kubectl port-forward \
+  $(kubectl get pod -l app=northwind,tier=backend -o jsonpath="{.items[0].metadata.name}") \
+  27017:27017
+```
+
+Here, note how we get the name of the Pod that runs the database.  
+- we query the pods selecting (`-l` or `--selector`) for pods labeled app=northwind and tier=backend
+- then we extract from the results the name of the first match
+
+And, let's upload data:
+
+```sh
+for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
+  echo "Importing Collection $collection"
+  curl -sSL https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv | \
+  docker exec -i db mongoimport -h host.docker.internal -d Northwind -c ${collection} --type csv --headerline
+done
+```
+
+We can now stop the `port forward`.
 
 Now, let's create the website deployment:
 
