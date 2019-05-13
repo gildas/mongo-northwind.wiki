@@ -267,10 +267,10 @@ On Windows, open a PowerShell session and type this instead:
 
 ```posh
 "categories","customers","employees-territories","employees","northwind","order-details","orders","products","regions","shippers","suppliers","territories" | `
-ForEach { `
-  echo "Importing Collection $_" `
-  iwr https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/$_.csv -PassThru | `
-  docker run --rm -i mongo mongoimport -h host.docker.internal -d Northwind -c $_ --type csv --headerline `
+ForEach {
+  echo "Importing Collection $_"
+  Invoke-RestMethod https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/$_.csv | `
+  docker run --rm -i mongo mongoimport -h host.docker.internal -d Northwind -c $_ --type csv --headerline
 }
 ```
 
