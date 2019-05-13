@@ -441,3 +441,53 @@ On Windows, you can use `iwr http://localhost:8080/api/v1/products` or open that
 Don't forget to do a `kubectl logs --follow xxx` on all pods in the website to see its internal logs, so you can see your requests in action.
 
 Finally, open http://localhost on your web browser, your fantastic app in Kubernetes will start cranking out results.
+
+## Rolling updates
+
+## Auto Scaling
+
+We currently use 2 Pods to handle the website. But what if the traffic fluctuates? We might need many more pods early morning and not that many at night, e.g.?
+
+Fortunately, Kubernetes has an object for that: `HorizontalPodAutoscaler` or `hpa`.
+
+It is an object that will monitor some resources of the pods that implement a given `Deployment` and will create or delete pods as conditions are met.
+
+Let's add one for our website:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/05-create-hpa-frontend.yaml
+```
+```yaml
+kind: HorizontalPodAutoscaler
+apiVersion: autoscaling/v2beta1
+metadata:
+  name: northwind
+  labels:
+    app: northwind
+spec:
+  scaleTargetRef:
+    kind:       Deployment
+    apiVersion: apps/v1
+    name:       website
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        targetAverageUtilization: 50
+```
+
+There is also a very quick way to add an `HorizontalPodAutoscaler`:
+
+```sh
+kubectl autoscale deployment website --min=2 --max=5 --cpu-percent=50
+```
+
+But the command line, as usual, is more limited than YAML descriptions.
+
+## Logging
+
+https://kubernetes.io/docs/concepts/cluster-administration/logging/#cluster-level-logging-architectures
+
+## Monitoring
