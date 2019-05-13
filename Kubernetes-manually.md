@@ -445,7 +445,7 @@ Finally, open http://localhost:8080/ on your web browser, your fantastic app in 
 ## Rolling updates
 
 The REST API worked fine, but as you could see, the webpage is not looking great.  
-Well, guess what, we have heard there is a new version of the the Northwind website... Version 0.5.0, it seems!
+Well, guess what, we heard through the grapevine there is a new version of the the Northwind website... Version 0.5.0, so it seems!
 
 We need to roll it out on our Kubernetes cluster... For the sake of this exercise, it is better to keep a shell/PowerShell with a watch on the pods, so we can see the application being updated in real-time.
 
