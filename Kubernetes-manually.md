@@ -440,9 +440,46 @@ On Windows, you can use `iwr http://localhost:8080/api/v1/products` or open that
 
 Don't forget to do a `kubectl logs --follow xxx` on all pods in the website to see its internal logs, so you can see your requests in action.
 
-Finally, open http://localhost on your web browser, your fantastic app in Kubernetes will start cranking out results.
+Finally, open http://localhost:8080/ on your web browser, your fantastic app in Kubernetes will start cranking out results.
 
 ## Rolling updates
+
+The REST API worked fine, but as you could see, the webpage is not looking great.  
+Well, guess what, we have heard there is a new version of the the Northwind website... Version 0.5.0, it seems!
+
+We need to roll it out on our Kubernetes cluster... For the sake of this exercise, it is better to keep a shell/PowerShell with a watch on the pods, so we can see the application being updated in real-time.
+
+First, let's check the current version of the website:
+
+```sh
+kubectl describe deployment website
+```
+
+In the data, we can see the image: `gildas/mongo-northwind:0.0.1` which means the version is 0.0.1.
+
+Now let's update the version we want for the deployment:
+
+```sh
+kubectl set image deployment/website \
+  website=gildas/mongo-northwind:0.5.0
+```
+
+As soon as we hit enter, we can see new pods being created with the new version, and the old ones being terminated when it is safe enough.
+
+We can check the success of the rollout by executing:
+
+```sh
+kubectl rollout status deployments/website
+```
+
+If something went wrong, like bugs in the new version or you mistyped the version or the image name, you can undo the rollout (back to what you had before):
+
+```sh
+kubectl rollout undo deployments/website
+```
+
+This was a very simple upgrade. Some more complex scenario can be covered like blue/green (gradually send traffic to the new version) or red/black (only one version gets the traffic [Netflix, Istio]) deployments.
+Kubernetes does not support these automatically, but they are still achievable with a few kubectl commands (E.g.: [blue/green deployments](https://www.ianlewis.org/en/bluegreen-deployments-kubernetes)).
 
 ## Auto Scaling
 
