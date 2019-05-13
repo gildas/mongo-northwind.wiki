@@ -119,6 +119,12 @@ Note: On Unix, you can open a shell and query for the events regularly, like a d
 watch -n 1 kubectl get events
 ```
 
+A pale equivalent on Windows PowerShell goes like:
+
+```posh
+while(1){ clear ; kubectl get pods ; sleep 1 }
+```
+
 ## Deploying the Database
 
 This is done by creating a `Deployment` object. This is a very powerful object as it will create number of `Pods` (replicas) automatically and make sure they run at all times.
@@ -341,7 +347,7 @@ Wait, we never mentioned the pods in there?!? Well, no. We "selected" them (`sel
 Now, let's create the website deployment:
 
 ```sh
-kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/04-create-deployment-frontend.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/03-create-deployment-frontend.yaml
 ```
 
 ```yaml
@@ -399,7 +405,7 @@ spec:
     app:  northwind
     tier: frontend
   ports:
-    - port: 80
+    - port: 8080
       targetPort: 3000
 ```
 
@@ -414,7 +420,7 @@ kubectl get services
 NAME         TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
 kubernetes   ClusterIP      10.96.0.1       <none>        443/TCP        121d
 mongodb      ClusterIP      10.103.137.61   <none>        27017/TCP      31m
-northwind    LoadBalancer   10.108.117.68   localhost     80:30572/TCP   6s
+northwind    LoadBalancer   10.108.117.68   localhost     8080:30572/TCP 6s
 ```
 
 We can see a new LoadBalancer Service that listens on the `localhost`. We would use Kubernetes on AWS, Azure, GCP, the external IP address would be a static IP address on the Internet.
@@ -422,13 +428,15 @@ We can see a new LoadBalancer Service that listens on the `localhost`. We would 
 Now, when you query the REST API of the service, you get stuff:
 
 ```
-curl -sSL http://localhost/api/v1/products
+curl -sSL http://localhost:8080/api/v1/products
 ```
 ```
 [{"_id":"5cd8d2dg56674ef"..... ]
 ```
 
 Note: You can pipe the results in [jq](https://stedolan.github.io/jq), if you have it to see pretty json.
+
+On Windows, you can use `iwr http://localhost:8080/api/v1/products` or open that URL in your browser.
 
 Don't forget to do a `kubectl logs --follow xxx` on all pods in the website to see its internal logs, so you can see your requests in action.
 
