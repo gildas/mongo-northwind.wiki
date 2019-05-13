@@ -76,8 +76,7 @@ Because there is not only one type of volume, like in Docker, but there are many
 Let's claim some storage:
 
 ```sh
-kubectl apply -f \
-  https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/00-create-persistentvolumeclaim.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/00-create-persistentvolumeclaim.yaml
 ```
 
 ```yaml
@@ -125,8 +124,7 @@ watch -n 1 kubectl get events
 This is done by creating a `Deployment` object. This is a very powerful object as it will create number of `Pods` (replicas) automatically and make sure they run at all times.
 
 ```sh
-kubectl apply -f \
-  https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/01-create-deployment-backend.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/01-create-deployment-backend.yaml
 ```
 
 ```yaml
@@ -262,8 +260,7 @@ To simplify, there are mainly 2 types of `Services`: ClusterIP and LoadBalancer.
 Now, let's add the internal service for our database:
 
 ```sh
-kubectl apply -f \
-  https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/02-create-service-backend.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/02-create-service-backend.yaml
 ```
 
 ```yaml
@@ -320,8 +317,7 @@ Wait, we never mentioned the pods in there?!? Well, no. We "selected" them (`sel
 Now, let's create the website deployment:
 
 ```sh
-kubectl apply -f \
-  https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/04-create-deployment-frontend.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/04-create-deployment-frontend.yaml
 ```
 
 ```yaml
@@ -365,8 +361,7 @@ There is also a `env` section to give environment variables to the containers.
 As before for the Database, we need to create a `Service` to access the frontend website. This service will be different as it will allow the outside world to use the application. In other words, we need a `LoadBalancer` service...
 
 ```sh
-kubectl apply -f \
-  https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/04-create-service-frontend.yaml
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/04-create-service-frontend.yaml
 ```
 
 ```yaml
