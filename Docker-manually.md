@@ -191,3 +191,15 @@ Don't forget to check the logs of the webserver!
 ```
 docker logs --follow website | pino-pretty
 ```
+
+## Do It Yourself! Build you Docker image
+
+**TODO**
+
+```
+docker build -t myimage:0.0.1 .
+```
+
+```
+docker tag myimage:0.0.1 myimage:latest
+```
