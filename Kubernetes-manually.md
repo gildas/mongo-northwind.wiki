@@ -127,6 +127,12 @@ This is done by creating a `Deployment` object. This is a very powerful object a
 kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/01-create-deployment-backend.yaml
 ```
 
+On Windows, do this:
+
+```posh
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/01-create-deployment-backend-windows.yaml
+```
+
 ```yaml
 kind: Deployment
 apiVersion: apps/v1
@@ -229,6 +235,13 @@ kubectl port-forward \
   $(kubectl get pod -l app=northwind,tier=backend -o jsonpath="{.items[0].metadata.name}") \
   27017:27017
 ```
+For windows users, open a PowerShell session and type this intead:
+
+```posh
+ kubectl port-forward `
+   (kubectl get pod -l app=northwind,tier=backend -o jsonpath="{.items[0].metadata.name}") `
+   27017:27017
+```
 
 Here, note how we get the name of the Pod that runs the database.  
 - we query the pods selecting (`-l` or `--selector`) for pods labeled app=northwind and tier=backend
@@ -242,6 +255,17 @@ for collection in categories customers employees-territories employees northwind
   curl -sSL https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv | \
   docker run --rm -i mongo mongoimport -h host.docker.internal -d Northwind -c ${collection} --type csv --headerline
 done
+```
+
+On Windows, open a PowerShell session and type this instead:
+
+```posh
+"categories","customers","employees-territories","employees","northwind","order-details","orders","products","regions","shippers","suppliers","territories" | `
+ForEach { `
+  echo "Importing Collection $_" `
+  iwr https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/$_.csv -PassThru | `
+  docker run --rm -i mongo mongoimport -h host.docker.internal -d Northwind -c $_ --type csv --headerline `
+}
 ```
 
 We can now stop the `port forward`.
