@@ -66,7 +66,7 @@ status:
   loadBalancer: {}
 ```
 
-## Storage
+## Prepare the Storage
 
 Let's build the various objects we need.
 
@@ -115,7 +115,9 @@ Note: On Unix, you can open a shell and query for the events regularly, like a d
 watch -n 1 kubectl get events
 ```
 
-First, let's deploy the Database:
+## Deploying the Database
+
+This is done by creating a `Deployment` object. This is a very powerful object as it will create number of `Pods` (replicas) automatically and make sure they run at all times.
 
 ```yaml
 kind: Deployment
@@ -126,6 +128,7 @@ metadata:
     app: northwind
     tier: backend
 spec:
+  replicas: 1
   selector:
     matchLabels:
       app: northwind
@@ -153,6 +156,62 @@ spec:
             claimName: mongodb
 ```
 
+We can check the deployment is working:
+
+```sh
+kubectl get deployments
+```
+```
+NAME      DESIRED   CURRENT   UP-TO-DATE   AVAILABLE   AGE
+mongodb   1         1         1            1           34m
+```
+
+```sh
+kubectl describe deployment mongodb
+```
+```yaml
+Name:                   mongodb
+Namespace:              default
+CreationTimestamp:      Mon, 13 May 2019 09:46:35 +0900
+Labels:                 app=northwind
+                        tier=backend
+Annotations:            deployment.kubernetes.io/revision=1
+Selector:               app=northwind,tier=backend
+Replicas:               1 desired | 1 updated | 1 total | 1 available | 0 unavailable
+StrategyType:           RollingUpdate
+MinReadySeconds:        0
+RollingUpdateStrategy:  25% max unavailable, 25% max surge
+Pod Template:
+  Labels:  app=northwind
+           tier=backend
+  Containers:
+   mongodb:
+    Image:        mongo
+    Port:         27017/TCP
+    Host Port:    0/TCP
+    Environment:  <none>
+    Mounts:
+      /data/db from data (rw)
+  Volumes:
+   data:
+    Type:       PersistentVolumeClaim (a reference to a PersistentVolumeClaim in the same namespace)
+    ClaimName:  mongodb
+    ReadOnly:   false
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    NewReplicaSetAvailable
+OldReplicaSets:  <none>
+NewReplicaSet:   mongodb-bf8c5ffb9 (1/1 replicas created)
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  35m   deployment-controller  Scaled up replica set mongodb-bf8c5ffb9 to 1
+```
+
+## Initializing the Database
+
 To initialize the database, we will use the same technique we used when working with docker natively.  
 
 In a shell, we need to give an access to the database from the local machine:
@@ -173,11 +232,75 @@ And, let's upload data:
 for collection in categories customers employees-territories employees northwind order-details orders products regions shippers suppliers territories; do 
   echo "Importing Collection $collection"
   curl -sSL https://raw.githubusercontent.com/tmcnab/northwind-mongo/master/${collection}.csv | \
-  docker exec -i db mongoimport -h host.docker.internal -d Northwind -c ${collection} --type csv --headerline
+  docker run --rm -i mongo mongoimport -h host.docker.internal -d Northwind -c ${collection} --type csv --headerline
 done
 ```
 
 We can now stop the `port forward`.
+
+There are more advanced ways (that a more Kubernetes spirit), but they are more complex, especially for an introduction to Kubernetes.
+
+## Creating a Service for the Database
+
+In Kubernetes, Pods and the external world cannot talk to Pods directly. In other words, there is no "route" between pods.
+To receive traffic, Pods need to be paired with a `Service`.
+
+You can see a `Service` as a proxy, or reverse proxy, that tells others (outside, other pods) "Here is a hostname and a port you can connect to, I will take care of sending your traffic the proper pods".
+
+To simplify, there are mainly 2 types of `Services`: ClusterIP and LoadBalancer. The former is used between pods and the latter for inbound traffic.
+
+Now, let's add the internal service for our database:
+
+```
+kind: Service
+apiVersion: v1
+metadata:
+  name: mongodb
+spec:
+  selector:
+    app:  northwind
+    tier: backend
+  ports:
+    - name: mongodb
+      port: 27017
+      protocol: TCP
+```
+
+And get the information about that service:
+
+```sh
+kubectl get services 
+```
+```
+NAME         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)     AGE
+kubernetes   ClusterIP   10.96.0.1       <none>        443/TCP     121d
+mongodb      ClusterIP   10.103.137.61   <none>        27017/TCP   7s
+```
+
+```sh
+kubectl describe service mongodb
+```
+```yaml
+Name:              mongodb
+Namespace:         default
+Labels:            <none>
+Annotations:       <none>
+Selector:          app=northwind,tier=backend
+Type:              ClusterIP
+IP:                10.103.137.61
+Port:              <unset>  27017/TCP
+TargetPort:        27017/TCP
+Endpoints:         10.1.0.33:27017
+Session Affinity:  None
+Events:            <none>
+```
+
+Wait, we never mentioned the pods in there?!? Well, no. We "selected" them (`selector` field) by their labels. This is far more powerful than pointing at a given pod, development:  
+- we do not need the exact type of the object that runs the code (yes, there are way more than pods and deployments)
+- we can select versions, environments, etc. the more labels you have, the more flexible you can be.
+- pods that need to talk to the Database do not need to know the backend they will use, where it is, etc only how to access its service. This is called "decoupling"
+
+## Deploying the website
 
 Now, let's create the website deployment:
 
@@ -194,10 +317,12 @@ spec:
   selector:
     matchLabels:
       app: northwind
+      tier: frontend
   template:
     metadata:
       labels:
         app: northwind
+        tier: frontend
     spec:
       containers:
         - name: website
@@ -213,61 +338,54 @@ spec:
 
 Here, the main difference resides in `replicas: 2`: we want to run 2 pods upon the creation of the deployment.
 
-There is also a section, `env`, to give environment variables to the containers.
+There is also a `env` section to give environment variables to the containers.
 
-Now, if you try to query the website, say its API, it will not work:
+## Creating a Service for the website
 
-```
-curl -sSL http://localhost:3000/api/v1/products
-```
-```
-curl: (7) Failed to connect to localhost port 3000: Connection refused
-```
+As before for the Database, we need to create a `Service` to access the frontend website. This service will be different as it will allow the outside world to use the application. In other words, we need a `LoadBalancer` service...
 
-Unlike running containers with Docker, there is no special routing done for you by Kubernetes.
-
-We can use a quick proxy from Kubernetes for testing purposes:
-
-```
-kubectl get pods 
-kubectl port-forward xxx 3000:3000
-```
-
-Don't forget to do a `kubectl logs --follow xxx` to see its internal logs, so you can see your requests in action.
-
-If you try, you will see that it still does not work...
-
-This is because to communicate with the outside world, pods use `Service` objects.
-
-You need a `Service` to talk to the frontend, but the frontend also needs one to talk to the backend. The former service will be used only inside the application and the latter will act like a reverse proxy.
-
-So, let's connect the frontend to the backend first:
-
-```
+```yaml
 kind: Service
 apiVersion: v1
 metadata:
-  name: mongodb
+  name: northwind
 spec:
+  type: LoadBalancer
   selector:
     app:  northwind
-    tier: backend
+    tier: frontend
   ports:
-    - port: 27017
-      protocol: TCP
+    - port: 80
+      targetPort: 3000
 ```
 
-When you query the services, you will get something like this:
+**Note:** if port 80 is already used on your laptop, use another port for the service.
 
-```
+Let's check the services:
+
+```sh
 kubectl get services
 ```
 ```
-AME         TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)     AGE
-kubernetes   ClusterIP   10.96.0.1        <none>        443/TCP     118d
-mongodb      ClusterIP   10.100.205.183   <none>        27017/TCP   117s
+NAME         TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
+kubernetes   ClusterIP      10.96.0.1       <none>        443/TCP        121d
+mongodb      ClusterIP      10.103.137.61   <none>        27017/TCP      31m
+northwind    LoadBalancer   10.108.117.68   localhost     80:30572/TCP   6s
 ```
 
-Our service was created with an IP address inside the cluster only (`ClusterIP`), so other pods can talk to it. This is the default type of service (which is why we didn't need to mention it in the YAML)
+We can see a new LoadBalancer Service that listens on the `localhost`. We would use Kubernetes on AWS, Azure, GCP, the external IP address would be a static IP address on the Internet.
 
-Now, let's test again the REST API of our app.
+Now, when you query the REST API of the service, you get stuff:
+
+```
+curl -sSL http://localhost/api/v1/products
+```
+```
+[{"_id":"5cd8d2dg56674ef"..... ]
+```
+
+Note: You can pipe the results in [jq](https://stedolan.github.io/jq), if you have it to see pretty json.
+
+Don't forget to do a `kubectl logs --follow xxx` on all pods in the website to see its internal logs, so you can see your requests in action.
+
+Finally, open http://localhost on your web browser, your fantastic app in Kubernetes will start cranking out results.
