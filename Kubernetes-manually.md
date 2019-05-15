@@ -523,6 +523,133 @@ kubectl autoscale deployment website --min=2 --max=5 --cpu-percent=50
 
 But the command line, as usual, is more limited than YAML descriptions.
 
+## Kubernetes Dashboard
+
+While I am a huge fan of command line interfaces, well, others would prefer UI to manage their Kubernetes cluster.
+
+This is done very simply by applying some yaml script from Kubernetes.io themselves:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/master/aio/deploy/recommended/kubernetes-dashboard.yaml
+```
+
+Then create a user to connect to the dashboard:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/06-create-dashboard-admin.yaml
+```
+```yaml
+kind: ServiceAccount
+apiVersion: v1
+metadata:
+  name: admin-user
+  namespace: kube-system
+```
+
+And give that user some rights to use the dashboard and Kubernetes:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/gildas/mongo-northwind/master/k8s/07-create-dashboard-admin-role.yaml
+```
+```yaml
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: admin-user
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+- kind: ServiceAccount
+  name: admin-user
+  namespace: kube-system
+```
+
+### Proxy the Dashboard
+
+For now, we will use a simple proxy, in a shell, run:
+
+```sh
+kubectl proxy
+```
+
+Then open the page: http://localhost:8001/api/v1/namespaces/kube-system/services/https:kubernetes-dashboard:/proxy  
+
+```sh
+kubectl create secret generic kubernetes-dashboard-certs --from-file=$HOME/certs --namespace kube-system
+```
+
+To authenticate, first get the token of the admin user:
+
+```sh
+kubectl -n kube-system describe \
+  secret $(kubectl -n kube-system get secret | grep admin-user | awk '{print $1}') | \
+  awk '/^token:/{print $2}'
+```
+
+On MacOS, you can pipe the result into `pbcopy`.
+
+and use it in the login page.
+
+### NodePort service to the Dashboard
+
+We can also create a NodePort service (this works well only with a single node Kubernetes):
+
+```sh
+kubectl edit service --namespace kube-system kubernetes-dashboard
+```
+And change the `type:` from `ClusterIP` to `NodePort`. Get the service list:
+
+```sh
+kubectl get service --namespace kube-system kubernetes-dashboard
+```
+```
+NAMESPACE     NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)         AGE
+default       kubernetes             ClusterIP   10.96.0.1       <none>        443/TCP         123d
+docker        compose-api            ClusterIP   10.104.195.32   <none>        443/TCP         123d
+kube-system   kube-dns               ClusterIP   10.96.0.10      <none>        53/UDP,53/TCP   123d
+kube-system   kubernetes-dashboard   NodePort    10.99.143.46    <none>        443:32720/TCP   4h
+```
+
+Note the port that was assigned (here `32720`) and Browser to http://localhost:32720.
+
+### Cluster Service
+
+**TODO**: Does not work yet
+
+To make the dashboard available as a cluster service (See [Jose Luis Gomez](http://www.joseluisgomez.com/containers/kubernetes-dashboard/)), we need to, allow the dashboard to be served by the API Server:
+
+```sh
+kbctl label service --namespace kube-system kubernetes-dashboard \
+  kubernetes.io/cluster-service="true" \
+  kubernetes.io/name=Dashboard
+```
+
+We need to import the Kubernetes user certificate to the browser:
+
+On Linux:  
+```sh
+grep 'client-certificate-data' ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -d >! kubecfg.crt
+grep 'client-key-data' ~/.kube/config  | head -n 1 | awk '{print $2 }' | base64 -d >! kubecfg.key
+```
+
+On MacOS:  
+```sh
+grep 'client-certificate-data' ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -D >! kubecfg.crt
+grep 'client-key-data' ~/.kube/config  | head -n 1 | awk '{print $2 }' | base64 -D >! kubecfg.key
+```
+
+Then, bundle the certificate:
+```sh
+openssl pkcs12 -export -clcerts -inkey kubecfg.key -in kubecfg.crt -out kubecfg.p12 -name "kubernetes-client"
+openssl pkcs12 -in tmp/kubecfg.p12 -out tmp/kubecfg.pem -nodes -clcerts -password pass:
+```
+
+Import the pem certificate in your browser or in your certificate vault (Keychain on MacOS).
+
+Happy browsing!
+
 ## Logging
 
 https://kubernetes.io/docs/concepts/cluster-administration/logging/#cluster-level-logging-architectures
