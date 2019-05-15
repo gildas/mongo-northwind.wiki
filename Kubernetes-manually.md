@@ -566,21 +566,7 @@ subjects:
   namespace: kube-system
 ```
 
-### Proxy the Dashboard
-
-For now, we will use a simple proxy, in a shell, run:
-
-```sh
-kubectl proxy
-```
-
-Then open the page: http://localhost:8001/api/v1/namespaces/kube-system/services/https:kubernetes-dashboard:/proxy  
-
-```sh
-kubectl create secret generic kubernetes-dashboard-certs --from-file=$HOME/certs --namespace kube-system
-```
-
-To authenticate, first get the token of the admin user:
+You will need a *Token* to authenticate with the Dashboard. To retrieve the Token of the generated admin user:
 
 ```sh
 kubectl -n kube-system describe \
@@ -590,16 +576,32 @@ kubectl -n kube-system describe \
 
 On MacOS, you can pipe the result into `pbcopy`.
 
-and use it in the login page.
+### Proxy the Dashboard
+
+The simplest method, only to use on test/dev implementations, will use a simple proxy. In a shell, run:
+
+```sh
+kubectl proxy
+```
+
+Then open the page: http://localhost:8001/api/v1/namespaces/kube-system/services/https:kubernetes-dashboard:/proxy  
 
 ### NodePort service to the Dashboard
 
-We can also create a NodePort service (this works well only with a single node Kubernetes):
+When the Kubernetes consists of only one node, we can use a NodePort service (this works well only with a single node Kubernetes):
 
 ```sh
 kubectl edit service --namespace kube-system kubernetes-dashboard
 ```
 And change the `type:` from `ClusterIP` to `NodePort`. Get the service list:
+
+Or, for the die-hard command line people, like me:
+
+```sh
+kubectl patch service kubernetes-dashboard \
+  --type='json' \
+  --patch '[{"op":"replace","path":"/spec/type","value":"NodePort"}]'
+```
 
 ```sh
 kubectl get service --namespace kube-system kubernetes-dashboard
@@ -616,12 +618,12 @@ Note the port that was assigned (here `32720`) and Browser to http://localhost:3
 
 ### Cluster Service
 
-**TODO**: Does not work yet
+This is a most complex method, but it is the preferred one for production and security. I encourage people to master it. Took me a while....
 
 To make the dashboard available as a cluster service (See [Jose Luis Gomez](http://www.joseluisgomez.com/containers/kubernetes-dashboard/)), we need to, allow the dashboard to be served by the API Server:
 
 ```sh
-kbctl label service --namespace kube-system kubernetes-dashboard \
+kubectl label service --namespace kube-system kubernetes-dashboard \
   kubernetes.io/cluster-service="true" \
   kubernetes.io/name=Dashboard
 ```
@@ -631,19 +633,18 @@ We need to import the Kubernetes user certificate to the browser:
 On Linux:  
 ```sh
 grep 'client-certificate-data' ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -d >! kubecfg.crt
-grep 'client-key-data' ~/.kube/config  | head -n 1 | awk '{print $2 }' | base64 -d >! kubecfg.key
+grep 'client-key-data'         ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -d >! kubecfg.key
 ```
 
 On MacOS:  
 ```sh
 grep 'client-certificate-data' ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -D >! kubecfg.crt
-grep 'client-key-data' ~/.kube/config  | head -n 1 | awk '{print $2 }' | base64 -D >! kubecfg.key
+grep 'client-key-data'         ~/.kube/config | head -n 1 | awk '{print $2}' | base64 -D >! kubecfg.key
 ```
 
-Then, bundle the certificate:
+Then, bundle the certificate (**DO** give a password to the exported certificate):
 ```sh
 openssl pkcs12 -export -clcerts -inkey kubecfg.key -in kubecfg.crt -out kubecfg.p12 -name "kubernetes-client"
-openssl pkcs12 -in tmp/kubecfg.p12 -out tmp/kubecfg.pem -nodes -clcerts -password pass:
 ```
 
 Import the pem certificate in your browser or in your certificate vault (Keychain on MacOS).
