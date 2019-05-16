@@ -249,6 +249,7 @@ A few interesting points:
 
 Now let's build the image. At the end of the build process the image needs to be given a `tag`, in other words, a label that helps identifying which specific version/tag people can use later. So, we will build 1.0.0 and add the `latest` tag to that version. That tag tells which version of the images is used/pulled by default and generally is the same as the highest version of the image.  
 
+Run these commands from inside the archive folder (typically `helloworld`) as we want to build from the current folder (`.`):  
 ```sh
 docker build -t helloworld:1.0.0 .
 docker tag helloworld:1.0.0 helloworld:latest
