@@ -17,7 +17,7 @@ docker network create mynet01
 Let's start a new MongoDB server on our new network:
 
 ```
-docker run --name mymongo --net mynet01 --detach mongo
+docker run --name db --net mynet01 --detach mongo
 ```
 
 Note: many docker options have abbreviated version. E.g., `--detach` can be replaced with `-d`
