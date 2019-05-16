@@ -201,6 +201,7 @@ If you use [git](https://git-scm.com), just do this:
 
 ```sh
 git clone https://github.com/gildas/helloworld.git
+cd helloworld
 git checkout 1.0.0
 ```
 
